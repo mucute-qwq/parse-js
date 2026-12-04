@@ -1,0 +1,11 @@
+{
+  "name": "parse-js",
+  "module": "src/index.ts",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
