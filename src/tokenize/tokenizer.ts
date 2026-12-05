@@ -1,10 +1,10 @@
 import { isBoolean, isDigit, isHexDigit, isIdentifierPart, isIdentifierStart, isKeyword, isNewLine, isNull, isOctalDigit, isOperator, isWhiteSpace } from "../util/token-utils.ts";
-import { TokenType, Token, tokenTypes, keywordTokenTypes } from "./types.ts";
+import { Token, tokenTypes } from "./types.ts";
 
 export type TokenizerOptions = {
     source: string,
-    startIndex?: number,
-    endIndex?: number
+    start?: number,
+    end?: number
 };
 
 export class Tokenizer {
@@ -15,13 +15,15 @@ export class Tokenizer {
 
     private _source: string = "";
 
-    private _startIndex: number = -1;
+    private _start: number = -1;
 
     private _prevIndex: number = -1;
 
     private _index: number = -1;
 
-    private _endIndex: number = -1;
+    private _end: number = -1;
+
+     private _eofToken = new Token(tokenTypes.get("eof")!);
 
     constructor(options: TokenizerOptions) {
         this.reset(options);
@@ -31,38 +33,43 @@ export class Tokenizer {
         this._tokens.splice(0, this._tokens.length);
         this._isPushed = false;
         this._source = options.source;
-        const startIndex = options.startIndex ?? 0;
-        const endIndex = options.endIndex ?? options.source.length;
-        if (startIndex > endIndex) throw Error(`startIndex: ${startIndex} > endIndex: ${endIndex}`);
+        const start = options.start ?? 0;
+        const end = options.end ?? options.source.length;
+        if (start > end) throw Error(`start: ${start} > end: ${end}`);
 
-        this._startIndex = startIndex;
-        this._prevIndex = startIndex;
-        this._index = startIndex;
-        this._endIndex = endIndex;
+        this._start = start;
+        this._prevIndex = start;
+        this._index = start;
+        this._end = end;
+        this._eofToken.start = this._end;
+        this._eofToken.end = this._end;
     }
 
-    next() {
+    next(): Token {
         this._isPushed = false;
         if (this.eof) {
-            return;
+            return this.finish();
         }
 
         this.skipWhiteSpace();
         this.scanOperator();
         this.scanKeywordOrLiteral();
 
-        if (!this._isPushed) {
-            console.log(this._tokens);
-            console.error(new SyntaxError(`Index: ${this.index} and unexpected char: '${this.char}'`));
-            this._index = this.endIndex;
-            this.push("eof");
-            return;
+        if (this.eof) {
+            return this.finish();
         }
 
-        if (this.eof) {
-            this.push("eof");
-            return;
+        return this.tokens[this.tokens.length - 1]!
+    }
+
+    private finish(): Token {
+        const lastToken = this.tokens[this.tokens.length - 1];
+        if (lastToken === this.eofToken) {
+            return this.eofToken;
         }
+
+        this.tokens.push(this.eofToken);
+        return this.eofToken;
     }
 
     private skipWhiteSpace() {
@@ -96,7 +103,7 @@ export class Tokenizer {
             this.advancedChar
         }
 
-        const content = this.source.substring(this.prevIndex, this.index);
+        const content = this.slice();
         if (isKeyword(content) || isBoolean(content) || isNull(content)) return this.pushIfNeeded(content);
         this.pushIfNeeded("identifier");
     }
@@ -158,9 +165,9 @@ export class Tokenizer {
         }
 
         const token = new Token(tokenType);
-        token.value = this.source.substring(this.prevIndex, this.index);
-        token.startIndex = this.prevIndex;
-        token.endIndex = this.index;
+        token.value = this.slice();
+        token.start = this.prevIndex;
+        token.end = this.index;
         this.tokens.push(token);
         this._isPushed = true;
         this.updatePrevIndex();
@@ -174,18 +181,23 @@ export class Tokenizer {
         this._prevIndex = this.index;
     }
 
+    slice(start: number = this.prevIndex, end: number = this.index): string {
+        return this.source.substring(start, end);
+    }
+
     get advancedChar(): string { this._index++; return this.char; }
-    get eof(): boolean { return this.index >= this.endIndex; }
+    get eof(): boolean { return this.index >= this.end; }
     get tokens(): Token[] { return this._tokens; }
     get source(): string { return this._source; }
-    get startIndex(): number { return this._startIndex; }
+    get start(): number { return this._start; }
     get prevIndex(): number { return this._prevIndex; }
     get index(): number { return this._index; }
-    get endIndex(): number { return this._endIndex; }
-    get length(): number { return this.length; }
+    get end(): number { return this._end; }
+    get length(): number { return this.end - this.start; }
     get char(): string { return this.charAt(); }
+    get eofToken(): Token { return this._eofToken; }
     charAt(offset: number = 0): string {
-        if (this.index + offset >= this.endIndex) return '\0';
+        if (this.index + offset >= this.end) return '\0';
         return this.source[this.index + offset]!;
     }
 }

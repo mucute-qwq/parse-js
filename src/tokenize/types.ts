@@ -25,11 +25,16 @@ export class TokenType {
     this.isPostfix = options.isPostfix ?? false;
     this.isBinary = options.isBinary ?? false;
   }
+
+  get isUnary(): boolean { return this.isPrefix! && !this.isPostfix!; }
+
+  get isUpdate(): boolean { return this.isPrefix! && this.isPostfix!; }
+
 }
 
 export class Token {
-  startIndex: number = 0;
-  endIndex: number = 0;
+  start: number = 0;
+  end: number = 0;
   value?: string;
 
   constructor(
@@ -105,25 +110,25 @@ export const tokenTypes = new Map<string, TokenType>([
   createOperator("/", { isBinary: true, priority: 13 }),
   createOperator("%", { isBinary: true, priority: 13 }),
   createOperator("**", { isBinary: true, priority: 14 }),
-  createOperator("+", { isBinary: true, priority: 12 }),
-  createOperator("-", { isBinary: true, priority: 12 }),
+  createOperator("+", { isBinary: true, isPrefix: true, priority: 12 }),
+  createOperator("-", { isBinary: true, isPrefix: true, priority: 12 }),
 
-  createOperator("=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("??=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("||=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("&&=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("|=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("^=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("&=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("<<=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator(">>=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator(">>>=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("*=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("/=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("%=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("**=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("+=", { isBinary: true, isAssign: true, priority: 2 }),
-  createOperator("-=", { isBinary: true, isAssign: true, priority: 2 }),
+  createOperator("=", { isAssign: true, priority: 2 }),
+  createOperator("??=", { isAssign: true, priority: 2 }),
+  createOperator("||=", { isAssign: true, priority: 2 }),
+  createOperator("&&=", { isAssign: true, priority: 2 }),
+  createOperator("|=", { isAssign: true, priority: 2 }),
+  createOperator("^=", { isAssign: true, priority: 2 }),
+  createOperator("&=", { isAssign: true, priority: 2 }),
+  createOperator("<<=", { isAssign: true, priority: 2 }),
+  createOperator(">>=", { isAssign: true, priority: 2 }),
+  createOperator(">>>=", { isAssign: true, priority: 2 }),
+  createOperator("*=", { isAssign: true, priority: 2 }),
+  createOperator("/=", { isAssign: true, priority: 2 }),
+  createOperator("%=", { isAssign: true, priority: 2 }),
+  createOperator("**=", { isAssign: true, priority: 2 }),
+  createOperator("+=", { isAssign: true, priority: 2 }),
+  createOperator("-=", { isAssign: true, priority: 2 }),
 
 
   createOperator(",", { isBinary: true, priority: 2 }),

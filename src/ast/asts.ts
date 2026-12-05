@@ -1,47 +1,106 @@
-export enum ASTType {
-  Program,
-  ExpressionStatement,
-  Literal,
-  Identifier
+export enum ASTNodeType {
+  ASTNode = "ASTNode",
+  Program = "Program",
+  Statement = "Statement",
+  VariableDeclaration = "VariableDeclaration",
+  VariableDeclarator = "VariableDeclarator",
+  ExpressionStatement = "ExpressionStatement",
+  Expression = "Expression",
+  AssignmentExpression = "AssignmentExpression",
+  BinaryExpression = "BinaryExpression",
+  UnaryExpression = "UnaryExpression",
+  UpdateExpression = "UpdateExpression",
+  Literal = "Literal",
+  Identifier = "Identifier"
 }
 
 export abstract class ASTNode {
-  abstract type: ASTType;
-  startIndex: number = 0;
-  endIndex: number = 0;
+  type: ASTNodeType;
+  start: number;
+  end: number;
 
-  constructor() { }
+  constructor(start: number = 0, end: number = 0) {
+    this.type = ASTNodeType.ASTNode;
+    this.start = start;
+    this.end = end;
+  }
+
 }
 
 export type SourceType = "module" | "commonjs";
 
+export type LiteralValueType = string | number | null | boolean
+
+export type VariableDeclarationKindType = "var" | "let" | "const";
+
+export type VariableDeclaratorInitType = Expression | null;
+
 export class Program extends ASTNode {
-  override readonly type = ASTType.Program;
+  override type = ASTNodeType.Program;
   body: Statement[] = [];
-  sourceType: SourceType = "module";
+  sourceType: SourceType =  "module";
 }
 
-export abstract class Statement extends ASTNode { }
+export abstract class Statement extends ASTNode {
+  override type = ASTNodeType.Statement;
+}
+
+export class VariableDeclaration extends Statement {
+  override type = ASTNodeType.VariableDeclaration;
+  declarations: VariableDeclarator[] = [];
+  kind: VariableDeclarationKindType = "var";
+}
+
+export class VariableDeclarator extends ASTNode {
+  override type = ASTNodeType.VariableDeclarator;
+  id: Identifier = new Identifier();
+  init: VariableDeclaratorInitType = null;
+}
 
 export class ExpressionStatement extends Statement {
-  override readonly type = ASTType.ExpressionStatement;
-
-  constructor(public expression: Expression) {
-    super();
-  }
+  override type = ASTNodeType.ExpressionStatement;
+  expression: Expression = new Literal();
 }
 
-export abstract class Expression extends ASTNode { }
+export abstract class Expression extends ASTNode {
+  override type = ASTNodeType.Expression;
+}
 
-export type LiteralType = boolean | number | string | null;
+export class AssignmentExpression extends Expression {
+  override type = ASTNodeType.AssignmentExpression;
+  operator: string = "";
+  left: Expression = new Literal();
+  right: Expression = new Literal();
+}
+
+export class BinaryExpression extends Expression {
+  override type = ASTNodeType.BinaryExpression;
+  left: Expression = new Literal();
+  operator: string = "";
+  right: Expression = new Literal();
+}
+
+export class UnaryExpression extends Expression {
+  override type = ASTNodeType.UnaryExpression;
+  operator: string = "";
+  prefix: boolean = false;
+  argument: Expression = new Literal();
+}
+
+export class UpdateExpression extends Expression {
+  override type = ASTNodeType.UpdateExpression;
+  operator: string = "";
+  prefix: boolean = false;
+  argument: Expression = new Literal();
+}
 
 export class Literal extends Expression {
-  override readonly type = ASTType.Literal;
-  value: LiteralType = null;
+  override type = ASTNodeType.Literal;
+  value: LiteralValueType = null;
   raw: string = ""
 }
 
 export class Identifier extends Expression {
-  override readonly type = ASTType.Identifier;
+  override type = ASTNodeType.Identifier;
   name: string = ""
 }
