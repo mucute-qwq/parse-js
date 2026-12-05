@@ -177,8 +177,10 @@ export class Tokenizer {
 export function tokenize(source: string): Token[] {
     const tokenizer = new Tokenizer({ source });
     const tokens: Token[] = [];
-    while (!tokenizer.eof) {
-        tokens.push(tokenizer.next());
+    let token = tokenizer.next();
+    while (token.type.name != "eof") {
+      tokens.push(token);
+      token = tokenizer.next();
     }
     return tokens;
 }

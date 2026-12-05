@@ -1,7 +1,8 @@
-import { AssignmentExpression, ASTNode, BinaryExpression, EmptyStatement, Expression, Identifier, Literal, Program, Statement, UnaryExpression, UpdateExpression, VariableDeclaration, VariableDeclarator, type VariableDeclarationKindType, type VariableDeclaratorInitType } from "../ast/asts";
+import { AssignmentExpression, ASTNode, BinaryExpression, EmptyStatement, Expression, ExpressionStatement, Identifier, Literal, Program, Statement, UnaryExpression, UpdateExpression, VariableDeclaration, VariableDeclarator, type VariableDeclarationKindType, type VariableDeclaratorInitType } from "../ast/asts";
 import { Tokenizer } from "../tokenize/tokenizer";
 import { operatorTokenTypes, Token, tokenTypes } from "../tokenize/types";
 import { Stack } from "../util/stack";
+import { isNewLine } from "../util/token-utils";
 
 type ParserOptions = {
   source: string,
@@ -43,8 +44,10 @@ export class Parser {
     const program = new Program(this._start, this._end);
 
     const tokenizer = new Tokenizer({ source: this._source, start: this._start, end: this._end });
-    while (!tokenizer.eof) {
-      this._tokens.push(tokenizer.next());
+    let token = tokenizer.next();
+    while (token.type.name != "eof") {
+      this._tokens.push(token);
+      token = tokenizer.next();
     }
 
     this.next();
@@ -64,8 +67,17 @@ export class Parser {
       case ";":
         return this.parseEmptyStatement();
       default:
-        this.unexpected();
+        return this.parseExpressionStatement();
     }
+  }
+
+  parseExpressionStatement(): ExpressionStatement {
+    const expressionStatement = this.startNode(new ExpressionStatement());
+    expressionStatement.expression = this.parseExpression();
+
+    this.endNode(expressionStatement);
+    this.semicolon();
+    return expressionStatement;
   }
 
   parseEmptyStatement(): EmptyStatement {
@@ -110,7 +122,6 @@ export class Parser {
       const convertStack = new Stack<Token>();
       const postfixStack: (Token | Expression)[] = [left];
       const expressionTreeStack = new Stack<Expression>();
-
       while (!this.eof && this.token.type.isBinary) {
         while (!convertStack.isEmpty() && convertStack.top()!.type.priority >= this.token.type.priority && !this.token.type.isRightAssociative) {
           postfixStack.push(convertStack.pop()!);
@@ -225,7 +236,7 @@ export class Parser {
       default:
         return this.unexpected();
     }
-
+    
     this.expect("string", "number", "boolean", "null");
     return this.endNode(literal);
   }
@@ -238,6 +249,13 @@ export class Parser {
   }
 
   private semicolon() {
+    const lastToken = this.tokens[this.tokenIndex - 1]!;
+    for (let index = lastToken.end;index < this.token.start;index++) {
+      if (isNewLine(this._source[index]!)) {
+        return;
+      }
+    }
+    
     this.expect("eof", ";")
   }
 
