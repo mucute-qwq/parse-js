@@ -1,4 +1,4 @@
-import { AssignmentExpression, ASTNode, BinaryExpression, EmptyStatement, Expression, ExpressionStatement, Identifier, Literal, Program, Statement, UnaryExpression, UpdateExpression, VariableDeclaration, VariableDeclarator, type VariableDeclarationKindType, type VariableDeclaratorInitType } from "../ast/asts";
+import { AssignmentExpression, ASTNode, BinaryExpression, EmptyStatement, Expression, ExpressionStatement, Identifier, Literal, Program, SequenceExpression, Statement, UnaryExpression, UpdateExpression, VariableDeclaration, VariableDeclarator, type VariableDeclarationKindType, type VariableDeclaratorInitType } from "../ast/asts";
 import { Tokenizer } from "../tokenize/tokenizer";
 import { operatorTokenTypes, Token, tokenTypes } from "../tokenize/types";
 import { Stack } from "../util/stack";
@@ -54,7 +54,7 @@ export class Parser {
     while (!this.eof) {
       program.body.push(this.parseStatement());
     }
-    
+
     return program;
   }
 
@@ -81,76 +81,86 @@ export class Parser {
   }
 
   parseEmptyStatement(): EmptyStatement {
-      const emptyStatement = this.startNode(new EmptyStatement());
-      this.expect(";");
+    const emptyStatement = this.startNode(new EmptyStatement());
+    this.expect(";");
 
-      return this.endNode(emptyStatement);
+    return this.endNode(emptyStatement);
   }
 
   parseVariableDeclaration(): VariableDeclaration {
-      const variableDeclaration = this.startNode(new VariableDeclaration());
-      variableDeclaration.kind = this.token.type.name as VariableDeclarationKindType;
+    const variableDeclaration = this.startNode(new VariableDeclaration());
+    variableDeclaration.kind = this.token.type.name as VariableDeclarationKindType;
 
-      this.expect("var", "let", "const");
-      do {
-        variableDeclaration.declarations.push(this.parseVariableDeclarator());
-      } while (this.eat(","))
-      
-      this.endNode(variableDeclaration);
-      
-      this.semicolon();
-      return variableDeclaration;
+    this.expect("var", "let", "const");
+    do {
+      variableDeclaration.declarations.push(this.parseVariableDeclarator());
+    } while (this.eat(","))
+
+    this.endNode(variableDeclaration);
+
+    this.semicolon();
+    return variableDeclaration;
 
   }
 
   parseVariableDeclarator(): VariableDeclarator {
-      const variableDeclarator = this.startNode(new VariableDeclarator());
-      const id = this.parseIdentifier();
-      variableDeclarator.id = id;
+    const variableDeclarator = this.startNode(new VariableDeclarator());
+    const id = this.parseIdentifier();
+    variableDeclarator.id = id;
 
-      if (!this.eat("=")) return this.endNode(variableDeclarator);
+    if (!this.eat("=")) return this.endNode(variableDeclarator);
 
 
-      variableDeclarator.init = this.parseExpression();
-      return this.endNode(variableDeclarator);
+    variableDeclarator.init = this.parseExpression(false);
+    return this.endNode(variableDeclarator);
 
   }
 
-  parseExpression(): Expression {
-      let left = this.parseExprAtom();
-
-      const convertStack = new Stack<Token>();
-      const postfixStack: (Token | Expression)[] = [left];
-      const expressionTreeStack = new Stack<Expression>();
-      while (!this.eof && this.token.type.isBinary) {
-        while (!convertStack.isEmpty() && convertStack.top()!.type.priority >= this.token.type.priority && !this.token.type.isRightAssociative) {
-          postfixStack.push(convertStack.pop()!);
-        }
-        convertStack.push(this.token);
-
-        this.next();
-
-        let right = this.parseExprAtom();
-        postfixStack.push(right);
+  parseExpression(parseSequence: boolean = true): Expression {
+    let left = this.parseExprAtom();
+    const convertStack = new Stack<Token>();
+    const postfixStack: (Token | Expression)[] = [left];
+    const expressionTreeStack = new Stack<Expression>();
+    while (!this.eof && this.token.type.isBinary) {
+      while (!convertStack.isEmpty() && convertStack.top()!.type.priority >= this.token.type.priority && !this.token.type.isRightAssociative) {
+        postfixStack.push(convertStack.pop()!);
       }
-      while (!convertStack.isEmpty()) postfixStack.push(convertStack.pop()!);
+      convertStack.push(this.token);
 
-      for (const value of postfixStack) {
-        if (value instanceof Expression) {
-          expressionTreeStack.push(value);
-          continue;
-        }
+      this.next();
 
-        const binaryExpression = new BinaryExpression();
-        binaryExpression.right = expressionTreeStack.pop()!;
-        binaryExpression.left = expressionTreeStack.pop()!;
-        binaryExpression.start = binaryExpression.left.start;
-        binaryExpression.end = binaryExpression.right.end;
-        binaryExpression.operator = this.slice(value.start, value.end);
-        expressionTreeStack.push(binaryExpression);
+      let right = this.parseExprAtom();
+      postfixStack.push(right);
+    }
+    while (!convertStack.isEmpty()) postfixStack.push(convertStack.pop()!);
+
+    for (const value of postfixStack) {
+      if (value instanceof Expression) {
+        expressionTreeStack.push(value);
+        continue;
       }
 
-      return expressionTreeStack.pop() ?? left;
+      const binaryExpression = new BinaryExpression();
+      binaryExpression.right = expressionTreeStack.pop()!;
+      binaryExpression.left = expressionTreeStack.pop()!;
+      binaryExpression.start = binaryExpression.left.start;
+      binaryExpression.end = binaryExpression.right.end;
+      binaryExpression.operator = this.slice(value.start, value.end);
+      expressionTreeStack.push(binaryExpression);
+      left = expressionTreeStack.pop()!;
+    }
+
+    if (parseSequence && this.match(",")) {
+      const sequenceExpression = this.startNodeAtNode(new SequenceExpression(), left);
+      sequenceExpression.expressions.push(left);
+      while (!this.eof && this.eat(",")) {
+        sequenceExpression.expressions.push(this.parseExpression(false));
+      }
+
+      return this.endNode(sequenceExpression);
+    }
+
+    return left;
   }
 
   private parseExprAtom(): Expression {
@@ -236,7 +246,7 @@ export class Parser {
       default:
         return this.unexpected();
     }
-    
+
     this.expect("string", "number", "boolean", "null");
     return this.endNode(literal);
   }
@@ -249,13 +259,13 @@ export class Parser {
   }
 
   private semicolon() {
-    const lastToken = this.tokens[this.tokenIndex - 1]!;
-    for (let index = lastToken.end;index < this.token.start;index++) {
+    const prevToken = this.tokens[this.tokenIndex - 1]!;
+    for (let index = prevToken.end; index < this.token.start; index++) {
       if (isNewLine(this._source[index]!)) {
         return;
       }
     }
-    
+
     this.expect("eof", ";")
   }
 
