@@ -3,7 +3,8 @@ type TokenTypeOptions = {
   isAssign?: boolean,
   isPrefix?: boolean,
   isPostfix?: boolean,
-  isBinary?: boolean
+  isBinary?: boolean,
+  isRightAssociative?: boolean
 }
 
 export class TokenType {
@@ -13,6 +14,7 @@ export class TokenType {
   isPrefix?: boolean;
   isPostfix?: boolean;
   isBinary?: boolean;
+  isRightAssociative?: boolean;
 
   constructor(
     name: string,
@@ -24,6 +26,7 @@ export class TokenType {
     this.isPrefix = options.isPrefix ?? false;
     this.isPostfix = options.isPostfix ?? false;
     this.isBinary = options.isBinary ?? false;
+    this.isRightAssociative = options.isRightAssociative ?? false;
   }
 
   get isUnary(): boolean { return this.isPrefix! && !this.isPostfix!; }
@@ -109,7 +112,7 @@ export const tokenTypes = new Map<string, TokenType>([
   createOperator("*", { isBinary: true, priority: 13 }),
   createOperator("/", { isBinary: true, priority: 13 }),
   createOperator("%", { isBinary: true, priority: 13 }),
-  createOperator("**", { isBinary: true, priority: 14 }),
+  createOperator("**", { isBinary: true, priority: 14, isRightAssociative: true }),
   createOperator("+", { isBinary: true, isPrefix: true, priority: 12 }),
   createOperator("-", { isBinary: true, isPrefix: true, priority: 12 }),
 

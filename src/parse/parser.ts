@@ -1,6 +1,7 @@
-import { AssignmentExpression, AssignmentExpression, ASTNode, BinaryExpression, Expression, Identifier, Literal, Program, Statement, UnaryExpression, UpdateExpression, VariableDeclaration, VariableDeclaration, VariableDeclarator, type VariableDeclarationKindType, type VariableDeclaratorInitType } from "../ast/asts";
+import { AssignmentExpression, ASTNode, BinaryExpression, Expression, Identifier, Literal, Program, Statement, UnaryExpression, UpdateExpression, VariableDeclaration, VariableDeclarator, type VariableDeclarationKindType, type VariableDeclaratorInitType } from "../ast/asts";
 import { Tokenizer } from "../tokenize/tokenizer";
 import { operatorTokenTypes, Token, tokenTypes } from "../tokenize/types";
+import { Stack } from "../util/stack";
 
 type ParserOptions = {
   source: string,
@@ -80,36 +81,41 @@ export class Parser extends Tokenizer {
 
   parseExpression(): Expression {
     return this.runInRange(() => {
-      let expression = this.parseExprAtom();
+      let left = this.parseExprAtom();
+
+      const convertStack = new Stack<Token>();
+      const postfixStack: (Token | Expression)[] = [left];
+      const expressionTreeStack = new Stack<Expression>();
 
       while (!this.eof && this.token.type.isBinary) {
-        const binaryOp = this.token;
-
-        this.next();
-        let right = this.parseExprAtom();
-        
-        const binaryExpression = new BinaryExpression(expression.start, right.end);
-        binaryExpression.left = expression;
-        binaryExpression.operator = this.slice(binaryOp.start, binaryOp.end);
-        binaryExpression.right = right;
-
-        if (expression instanceof BinaryExpression) {
-          const lastBinaryOp = operatorTokenTypes.get(expression.operator)!;
-          if (lastBinaryOp.priority >= binaryOp.type.priority) {
-            expression = binaryExpression;
-          } else {
-            console.log(expression);
-            console.log(right);
-            
-            binaryExpression.left = expression.right;
-            expression.right = binaryExpression;
-          }
-        } else {
-          expression = binaryExpression;
+        while (!convertStack.isEmpty() && convertStack.top()!.type.priority >= this.token.type.priority && !this.token.type.isRightAssociative) {
+          postfixStack.push(convertStack.pop()!);
         }
+        convertStack.push(this.token);
+        
+        this.next();
+
+        let right = this.parseExprAtom();
+        postfixStack.push(right);
+      }
+      while (!convertStack.isEmpty()) postfixStack.push(convertStack.pop()!);
+
+      for (const value of postfixStack) {
+        if (value instanceof Expression) {
+          expressionTreeStack.push(value);
+          continue;
+        }
+
+        const binaryExpression = new BinaryExpression();
+        binaryExpression.right = expressionTreeStack.pop()!;
+        binaryExpression.left = expressionTreeStack.pop()!;
+        binaryExpression.start = binaryExpression.left.start;
+        binaryExpression.end = binaryExpression.right.end;
+        binaryExpression.operator = this.slice(value.start, value.end);
+        expressionTreeStack.push(binaryExpression);
       }
 
-      return expression;
+      return expressionTreeStack.pop() ?? left;
     });
   }
 
@@ -148,7 +154,7 @@ export class Parser extends Tokenizer {
     } else {
       exprAtom = this.parseLiteral();
     }
-    
+
     if (this.token.type.isUpdate) {
       const updateExpression = new UpdateExpression(exprAtom.start, this.token.end);
       updateExpression.operator = this.slice(this.token.start, this.token.end);
@@ -175,7 +181,7 @@ export class Parser extends Tokenizer {
 
   parseLiteral(): Literal {
     const token = this.token;
-    
+
     const literal = new Literal(token.start, token.end);
     literal.raw = this.slice(literal.start, literal.end);
 
@@ -233,7 +239,7 @@ export class Parser extends Tokenizer {
     if (!this.match(...names)) {
       return
     }
-    
+
     this.next();
     return token;
   }
