@@ -5,6 +5,7 @@ export enum ASTNodeType {
   VariableDeclaration = "VariableDeclaration",
   VariableDeclarator = "VariableDeclarator",
   ExpressionStatement = "ExpressionStatement",
+  EmptyStatement = "EmptyStatement",
   Expression = "Expression",
   AssignmentExpression = "AssignmentExpression",
   BinaryExpression = "BinaryExpression",
@@ -60,6 +61,10 @@ export class VariableDeclarator extends ASTNode {
 export class ExpressionStatement extends Statement {
   override type = ASTNodeType.ExpressionStatement;
   expression: Expression = new Literal();
+}
+
+export class EmptyStatement extends Statement {
+  override type = ASTNodeType.EmptyStatement;
 }
 
 export abstract class Expression extends ASTNode {

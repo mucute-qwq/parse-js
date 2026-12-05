@@ -9,10 +9,6 @@ export type TokenizerOptions = {
 
 export class Tokenizer {
 
-    private _tokens: Token[] = [];
-
-    private _isPushed: boolean = false;
-
     private _source: string = "";
 
     private _start: number = -1;
@@ -23,15 +19,18 @@ export class Tokenizer {
 
     private _end: number = -1;
 
-     private _eofToken = new Token(tokenTypes.get("eof")!);
+    private scanFns: (() => (Token | void))[] = [
+        this.scanOperator,
+        this.scanNumber,
+        this.scanString,
+        this.scanKeywordOrLiteral
+    ];
 
     constructor(options: TokenizerOptions) {
         this.reset(options);
     }
 
     reset(options: TokenizerOptions) {
-        this._tokens.splice(0, this._tokens.length);
-        this._isPushed = false;
         this._source = options.source;
         const start = options.start ?? 0;
         const end = options.end ?? options.source.length;
@@ -41,35 +40,22 @@ export class Tokenizer {
         this._prevIndex = start;
         this._index = start;
         this._end = end;
-        this._eofToken.start = this._end;
-        this._eofToken.end = this._end;
     }
 
     next(): Token {
-        this._isPushed = false;
-        if (this.eof) {
-            return this.finish();
-        }
-
         this.skipWhiteSpace();
-        this.scanOperator();
-        this.scanKeywordOrLiteral();
 
         if (this.eof) {
-            return this.finish();
+            return this.createToken("eof");
+        }
+        
+        let token: Token | void
+        for (const fn of this.scanFns) {
+            token = fn.call(this);
+            if (token) break;
         }
 
-        return this.tokens[this.tokens.length - 1]!
-    }
-
-    private finish(): Token {
-        const lastToken = this.tokens[this.tokens.length - 1];
-        if (lastToken === this.eofToken) {
-            return this.eofToken;
-        }
-
-        this.tokens.push(this.eofToken);
-        return this.eofToken;
+        return token!;
     }
 
     private skipWhiteSpace() {
@@ -80,22 +66,16 @@ export class Tokenizer {
     }
 
     private scanOperator() {
-        if (this._isPushed) return;
-
         let content = ""
         while (!this.eof && isOperator(content + this.char)) {
             content += this.char;
             this.advancedChar;
         }
 
-        this.pushIfNeeded(content);
+        return this.createTokenIfNeeded(content);
     }
 
     private scanKeywordOrLiteral() {
-        this.scanNumber();
-        this.scanString();
-        if (this._isPushed) return;
-
         if (!isIdentifierStart(this.char)) return;
 
         this.advancedChar;
@@ -104,20 +84,18 @@ export class Tokenizer {
         }
 
         const content = this.slice();
-        if (isKeyword(content) || isBoolean(content) || isNull(content)) return this.pushIfNeeded(content);
-        this.pushIfNeeded("identifier");
+        if (isKeyword(content) || isBoolean(content) || isNull(content)) return this.createTokenIfNeeded(content);
+        return this.createTokenIfNeeded("identifier");
     }
 
     private scanNumber() {
-        if (this._isPushed) return;
         // 0x[a-fA-F0-9]+ -> Hex Number
         if (this.char == '0' && this.charAt(1) == 'x' && isHexDigit(this.charAt(2))) {
             this._index += 2;
             while (!this.eof && isHexDigit(this.char)) {
                 this.advancedChar;
             }
-            this.pushIfNeeded("number");
-            return
+            return this.createTokenIfNeeded("number");
         }
 
         // 0o[0-7]+ -> Octal Number
@@ -126,20 +104,17 @@ export class Tokenizer {
             while (!this.eof && isOctalDigit(this.char)) {
                 this.advancedChar;
             }
-            this.pushIfNeeded("number");
-            return
+            return this.createTokenIfNeeded("number");
         }
 
         // [0-9]+ -> Decimal Number
         while (!this.eof && isDigit(this.char)) {
             this.advancedChar;
         }
-        this.pushIfNeeded("number");
+        return this.createTokenIfNeeded("number");
     }
 
     private scanString() {
-        if (this._isPushed) return;
-
         const prefixChar = this.char;
         if (prefixChar != "\"" && prefixChar != "'" && prefixChar != "`") return;
         this.advancedChar;
@@ -150,15 +125,15 @@ export class Tokenizer {
 
         if (this.char != prefixChar) return this.trace();
         this.advancedChar;
-        this.pushIfNeeded("string");
+        return this.createTokenIfNeeded("string");
     }
 
-    private pushIfNeeded(name: string) {
+    private createTokenIfNeeded(name: string): Token | void {
         if (this.prevIndex == this.index) return;
-        this.push(name);
+        return this.createToken(name);
     }
 
-    private push(name: string) {
+    protected createToken(name: string): Token {
         const tokenType = tokenTypes.get(name);
         if (!tokenType) {
             throw new Error(`Cannot get token type named '${name}'`);
@@ -168,9 +143,8 @@ export class Tokenizer {
         token.value = this.slice();
         token.start = this.prevIndex;
         token.end = this.index;
-        this.tokens.push(token);
-        this._isPushed = true;
         this.updatePrevIndex();
+        return token;
     }
 
     private trace() {
@@ -187,7 +161,6 @@ export class Tokenizer {
 
     get advancedChar(): string { this._index++; return this.char; }
     get eof(): boolean { return this.index >= this.end; }
-    get tokens(): Token[] { return this._tokens; }
     get source(): string { return this._source; }
     get start(): number { return this._start; }
     get prevIndex(): number { return this._prevIndex; }
@@ -195,7 +168,6 @@ export class Tokenizer {
     get end(): number { return this._end; }
     get length(): number { return this.end - this.start; }
     get char(): string { return this.charAt(); }
-    get eofToken(): Token { return this._eofToken; }
     charAt(offset: number = 0): string {
         if (this.index + offset >= this.end) return '\0';
         return this.source[this.index + offset]!;
@@ -204,11 +176,9 @@ export class Tokenizer {
 
 export function tokenize(source: string): Token[] {
     const tokenizer = new Tokenizer({ source });
-    const tokens = tokenizer.tokens
+    const tokens: Token[] = [];
     while (!tokenizer.eof) {
-        tokenizer.next();
-    } tokens.pop
-    const lastToken = tokens.pop();
-    if (lastToken?.type.name != "eof") throw new Error(`Last token is: ${lastToken?.type.name}, not eof`);
+        tokens.push(tokenizer.next());
+    }
     return tokens;
 }

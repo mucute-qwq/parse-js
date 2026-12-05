@@ -134,7 +134,7 @@ export const tokenTypes = new Map<string, TokenType>([
   createOperator("-=", { isAssign: true, priority: 2 }),
 
 
-  createOperator(",", { isBinary: true, priority: 2 }),
+  createOperator(",", { isBinary: false, priority: 2 }),
   createOperator("==", { isBinary: true, priority: 9 }),
   createOperator("===", { isBinary: true, priority: 9 }),
   createOperator("!=", { isBinary: true, priority: 9 }),
